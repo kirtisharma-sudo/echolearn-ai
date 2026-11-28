@@ -28,25 +28,43 @@ npm run dev               # backend on :8787 + Vite on :5173 (open the Vite URL)
 
 The app **starts and the main screen loads without an API key**; AI features show a clear "not set up" notice until a key is added. Get a key at https://aistudio.google.com/apikey.
 
-Check that your key and model names work (the exact Gemini model IDs are configurable and were *not* verified in development, because no key was available):
+### Windows PowerShell
 
-```bash
-npm run check:gemini
+```powershell
+# 1. Local development (needs Node 20.12+)
+npm install
+Copy-Item .env.example .env
+notepad .env                       # put your key after GEMINI_API_KEY= , save, close
+npm run check:gemini               # real Gemini check (see below)
+npm run dev                        # open the URL Vite prints (http://localhost:5173)
+
+# 2. Docker (Docker Desktop must be running)
+Copy-Item .env.example .env        # skip this line to start WITHOUT a key
+notepad .env
+docker compose up --build          # http://localhost:3000
+Invoke-RestMethod http://localhost:3000/api/health   # aiConfigured: True/False
+docker compose down
 ```
+
+`.env` is git-ignored; only `.env.example` (no secret) is committed. The key is read by the Node server only and is never in the browser bundle.
+
+### Check your real Gemini setup
+
+```powershell
+npm run check:gemini               # tests text, JSON, voice (TTS) and image with YOUR key
+npm run check:gemini -- --list     # lists the model IDs your key can use
+```
+
+Default models: text `gemini-3.8-flash`, voice `gemini-3.8-flash-tts`, diagrams `gemini-2.5-flash-image` (override with `GEMINI_MODEL`, `GEMINI_TTS_MODEL`, `GEMINI_IMAGE_MODEL`). These IDs come from Google's published model and deprecation pages, **but they have not been tested against a real key by the author** — Google retires models often (e.g. `gemini-2.5-flash-preview-tts` shut down on 17 Nov 2026, `gemini-2.5-flash-image` is scheduled for 15 Mar 2027). Real Gemini integration counts as working only after `npm run check:gemini` prints `All checks passed`.
 
 ### Production / Docker
 
 ```bash
 npm run build && npm start          # serves dist + API on PORT (default 8787)
-
-# or
-cp .env.example .env
-docker compose up --build           # http://localhost:3000
+docker compose up --build           # http://localhost:3000 (change with HOST_PORT)
 ```
 
-Environment variables (see `.env.example`): `GEMINI_API_KEY`, `GEMINI_MODEL`, `PORT`, `HOST_PORT`, rate-limit and timeout settings. The key is read by the server only; the build contains no secret (verified by scanning `dist/` for a canary key).
-
-The microphone needs **https or localhost**.
+The app **starts and the main screen loads without an API key**; AI features show a clear "not set up" notice until a key is added. Get a key at https://aistudio.google.com/apikey. Environment variables: see `.env.example`. The microphone needs **https or localhost**.
 
 ## Scripts
 

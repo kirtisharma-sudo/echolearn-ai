@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI } from '@google/genai';
+import { normalizeTtsAudio } from './audio.mjs';
 import { config } from './config.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -170,8 +171,8 @@ const handlers = {
     const part = response.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
     if (!part) throw new HttpError(502, 'EMPTY_RESPONSE', 'No audio was generated.');
     const mimeType = part.inlineData.mimeType || 'audio/L16;rate=24000';
-    const rate = /rate=(\d+)/i.exec(mimeType);
-    return { audio: part.inlineData.data, mimeType, sampleRate: rate ? Number(rate[1]) : 24000 };
+    const { audio, sampleRate } = normalizeTtsAudio(part.inlineData.data, mimeType);
+    return { audio, mimeType, sampleRate };
   },
 
   async image(body) {

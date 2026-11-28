@@ -25,8 +25,8 @@ export const config = {
   apiKey: rawKey && !placeholder.test(rawKey) ? rawKey : '',
   baseUrl: str('GEMINI_BASE_URL'), // advanced / testing only
   models: {
-    text: str('GEMINI_MODEL', 'gemini-2.5-flash'),
-    tts: str('GEMINI_TTS_MODEL', 'gemini-2.5-flash-preview-tts'),
+    text: str('GEMINI_MODEL', 'gemini-3.8-flash'),
+    tts: str('GEMINI_TTS_MODEL', 'gemini-3.8-flash-tts'),
     image: str('GEMINI_IMAGE_MODEL', 'gemini-2.5-flash-image'),
   },
   ttsVoice: str('GEMINI_TTS_VOICE', 'Kore'),

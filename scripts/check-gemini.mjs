@@ -15,6 +15,14 @@ const ai = new GoogleGenAI({
 });
 
 const safe = (m) => String(m).split(config.apiKey).join('[redacted]').slice(0, 200);
+// `npm run check:gemini -- --list` prints the model IDs your key can actually use (handy if a name is rejected).
+if (process.argv.includes('--list')) {
+  const names = [];
+  for await (const m of await ai.models.list()) names.push(`${m.name?.replace(/^models\//, '')}  [${(m.supportedActions || []).join(', ')}]`);
+  console.log(names.sort().join('\n') || 'No models returned.');
+  process.exit(0);
+}
+
 let failed = 0;
 
 async function check(label, model, fn) {

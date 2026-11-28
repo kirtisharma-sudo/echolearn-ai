@@ -11,7 +11,7 @@ const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok }); con
 const setMock = (o) => fetch(`http://127.0.0.1:${MOCK}/__mock/config`, { method: 'POST', body: JSON.stringify(o) });
 
 const mock = await startMock(MOCK);
-const env = { ...process.env, PORT: String(APP), GEMINI_API_KEY: 'fake-test-key', GEMINI_BASE_URL: `http://127.0.0.1:${MOCK}`, RATE_LIMIT_PER_MINUTE: '1000' };
+const env = { ...process.env, PORT: String(APP), GEMINI_API_KEY: 'fake-test-key', GEMINI_BASE_URL: `http://127.0.0.1:${MOCK}`, RATE_LIMIT_PER_MIN: '1000' };
 const srv = spawn('node', ['server/index.mjs'], { env, stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 1500));
 
