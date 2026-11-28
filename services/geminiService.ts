@@ -1,25 +1,29 @@
-import { GoogleGenAI, Type, Schema, Modality } from "@google/genai";
 import { StudyResponse, StudyFeature, StudyMode, AppLanguage } from '../types';
 import { blobToBase64 } from '../utils/audioUtils';
+import { apiGenerate, apiImage, apiTTS, parseModelJson } from './api';
 
-const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+// NOTE: all Gemini calls now go through the EchoLearn backend (see /server).
+// Schemas use plain string type names ("OBJECT", "STRING", ...) which are identical to the
+// SDK's `Type` enum values, so the browser bundle no longer needs the Gemini SDK or any key.
+type Schema = Record<string, unknown>;
+const T = { OBJECT: 'OBJECT', STRING: 'STRING', ARRAY: 'ARRAY', NUMBER: 'NUMBER', BOOLEAN: 'BOOLEAN' } as const;
 
 // Schema for Quiz Mode
 const quizSchema: Schema = {
-  type: Type.OBJECT,
+  type: T.OBJECT,
   properties: {
-    title: { type: Type.STRING },
-    type: { type: Type.STRING, enum: [StudyFeature.QUIZ] },
+    title: { type: T.STRING },
+    type: { type: T.STRING, enum: [StudyFeature.QUIZ] },
     quizData: {
-      type: Type.ARRAY,
+      type: T.ARRAY,
       items: {
-        type: Type.OBJECT,
+        type: T.OBJECT,
         properties: {
-          question: { type: Type.STRING },
-          options: { type: Type.ARRAY, items: { type: Type.STRING } },
-          answer: { type: Type.STRING },
-          hint: { type: Type.STRING },
-          explanation: { type: Type.STRING }
+          question: { type: T.STRING },
+          options: { type: T.ARRAY, items: { type: T.STRING } },
+          answer: { type: T.STRING },
+          hint: { type: T.STRING },
+          explanation: { type: T.STRING }
         },
         required: ["question", "options", "answer", "hint", "explanation"]
       }
@@ -30,17 +34,17 @@ const quizSchema: Schema = {
 
 // Schema for Flashcards
 const flashcardSchema: Schema = {
-  type: Type.OBJECT,
+  type: T.OBJECT,
   properties: {
-    title: { type: Type.STRING },
-    type: { type: Type.STRING, enum: [StudyFeature.FLASHCARDS] },
+    title: { type: T.STRING },
+    type: { type: T.STRING, enum: [StudyFeature.FLASHCARDS] },
     flashcardData: {
-      type: Type.ARRAY,
+      type: T.ARRAY,
       items: {
-        type: Type.OBJECT,
+        type: T.OBJECT,
         properties: {
-          front: { type: Type.STRING, description: "The term, question, or concept on the front" },
-          back: { type: Type.STRING, description: "The definition, answer, or explanation on the back" }
+          front: { type: T.STRING, description: "The term, question, or concept on the front" },
+          back: { type: T.STRING, description: "The definition, answer, or explanation on the back" }
         },
         required: ["front", "back"]
       }
@@ -49,68 +53,57 @@ const flashcardSchema: Schema = {
   required: ["title", "type", "flashcardData"]
 };
 
-// Schema for EchoSpeak
+// Schema for the (original) oral-answer evaluator
 const echoSpeakSchema: Schema = {
-  type: Type.OBJECT,
+  type: T.OBJECT,
   properties: {
-    title: { type: Type.STRING },
-    type: { type: Type.STRING, enum: [StudyFeature.ECHOSPEAK] },
+    title: { type: T.STRING },
+    type: { type: T.STRING, enum: [StudyFeature.ECHOSPEAK] },
     echoSpeakData: {
-      type: Type.OBJECT,
+      type: T.OBJECT,
       properties: {
-        accuracyScore: { type: Type.NUMBER, description: "0-100 score of accuracy" },
-        transcription: { type: Type.STRING, description: "What the user said/typed" },
-        mistakes: { type: Type.ARRAY, items: { type: Type.STRING }, description: "List of factual errors or missing key points" },
-        feedback: { type: Type.STRING, description: "Markdown formatted feedback including corrections and tips" },
-        tutorResponse: { type: Type.STRING, description: "A conversational, encouraging response from the AI Tutor. Respond directly to the user's content." }
+        accuracyScore: { type: T.NUMBER, description: "0-100 score of accuracy" },
+        transcription: { type: T.STRING, description: "What the user said/typed" },
+        mistakes: { type: T.ARRAY, items: { type: T.STRING }, description: "List of factual errors or missing key points" },
+        feedback: { type: T.STRING, description: "Markdown formatted feedback including corrections and tips" },
+        tutorResponse: { type: T.STRING, description: "A conversational, encouraging response from the AI Tutor. Respond directly to the user's content." }
       },
       required: ["accuracyScore", "transcription", "mistakes", "feedback", "tutorResponse"]
     },
-    imagePrompt: { type: Type.STRING, description: "Description of an image that would help the user improve (e.g., mouth shape for pronunciation, or a diagram of the concept)." }
+    imagePrompt: { type: T.STRING, description: "Description of an image that would help the user improve (e.g., mouth shape for pronunciation, or a diagram of the concept)." }
   },
   required: ["title", "type", "echoSpeakData"]
 };
 
 // Schema for Text Content (Explain, Notes, Solver, Doubt Solver, Mood Booster)
 const contentSchema: Schema = {
-  type: Type.OBJECT,
+  type: T.OBJECT,
   properties: {
-    title: { type: Type.STRING },
-    type: { type: Type.STRING, enum: [StudyFeature.EXPLAIN, StudyFeature.NOTES, StudyFeature.SOLVER, StudyFeature.DOUBT_SOLVER, StudyFeature.MOOD_BOOSTER] },
-    markdownContent: { type: Type.STRING, description: "The formatted content using Markdown (headers, bullets, bold, math symbols)." },
-    imagePrompt: { type: Type.STRING, description: "A detailed prompt to generate an educational illustration/diagram for this content. Leave empty if not needed." }
+    title: { type: T.STRING },
+    type: { type: T.STRING, enum: [StudyFeature.EXPLAIN, StudyFeature.NOTES, StudyFeature.SOLVER, StudyFeature.DOUBT_SOLVER, StudyFeature.MOOD_BOOSTER] },
+    markdownContent: { type: T.STRING, description: "The formatted content using Markdown (headers, bullets, bold, math symbols)." },
+    imagePrompt: { type: T.STRING, description: "A detailed prompt to generate an educational illustration/diagram for this content. Leave empty if not needed." }
   },
   required: ["title", "type", "markdownContent"]
 };
 
-export const generateTTS = async (text: string): Promise<string> => {
-  try {
-    // Basic cleanup of markdown for better speech
-    const cleanText = text.replace(/[#*`]/g, ''); 
-    
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash-preview-tts",
-      contents: [{ parts: [{ text: cleanText }] }],
-      config: {
-        responseModalities: [Modality.AUDIO],
-        speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: { voiceName: 'Kore' },
-            },
-        },
-      },
-    });
-
-    const base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-    if (base64Audio) {
-      return base64Audio;
-    }
-    throw new Error("No audio generated");
-  } catch (error) {
-    console.error("TTS Error:", error);
-    throw error;
-  }
+/**
+ * Text-to-speech through the backend. Resolves to base64 raw 16-bit PCM audio
+ * (24 kHz mono unless `sampleRate` says otherwise), as before.
+ */
+export const generateTTSWithMeta = async (text: string, signal?: AbortSignal) => {
+  // Basic cleanup of markdown for better speech
+  const cleanText = text.replace(/[#*`]/g, '');
+  return apiTTS(cleanText, signal);
 };
+
+export const generateTTS = async (text: string): Promise<string> => {
+  const { audio } = await generateTTSWithMeta(text);
+  return audio;
+};
+
+/** Generate an educational illustration; returns a data URI. */
+export const generateImage = (prompt: string, signal?: AbortSignal) => apiImage(prompt, signal);
 
 export const generateStudyHelp = async (
   feature: StudyFeature,
@@ -120,7 +113,7 @@ export const generateStudyHelp = async (
   audioBlob?: Blob,
   studyTimeMinutes: number = 0
 ): Promise<StudyResponse> => {
-  
+
   let base64Audio = null;
   if (audioBlob) {
     base64Audio = await blobToBase64(audioBlob);
@@ -130,9 +123,9 @@ export const generateStudyHelp = async (
     You are EchoLearn, a premium Multimodal AI Tutor.
     Current Mode: ${mode.toUpperCase()}.
     Default Target Language: ${language}.
-    
-    🌍 **MULTILINGUAL RULE (CRITICAL)**: 
-    Detect the language of the user's input. 
+
+    🌍 **MULTILINGUAL RULE (CRITICAL)**:
+    Detect the language of the user's input.
     - If the user asks/speaks in Spanish, **ANSWER IN SPANISH**.
     - If the user asks/speaks in French, **ANSWER IN FRENCH**.
     - If the user asks in English, answer in English.
@@ -157,7 +150,7 @@ export const generateStudyHelp = async (
       1. Transcription.
       2. Accuracy Score (0-100).
       3. Mistakes (Grammar, Pronunciation, Clarity).
-      4. **tutorResponse**: This is CRITICAL. Write a natural, spoken-style response as if you are talking back to the user. 
+      4. **tutorResponse**: This is CRITICAL. Write a natural, spoken-style response as if you are talking back to the user.
          - If they said "Hola", say "¡Hola! ¿Cómo estás hoy?".
          - If they explained a concept wrong, say "Close! But actually...".
          - Keep this conversational and encouraging. Use EMOJIS.
@@ -210,63 +203,35 @@ export const generateStudyHelp = async (
       break;
   }
 
-  try {
-    const parts: any[] = [{ text: prompt }];
-    
-    if (base64Audio) {
-      parts.unshift({
-        inlineData: {
-          mimeType: audioBlob?.type || "audio/webm",
-          data: base64Audio,
-        },
-      });
-      parts.push({ text: "The user input is audio. Transcribe it, detect the language, and then perform the requested task in that language." });
-    }
+  const parts: any[] = [{ text: prompt }];
 
-    const response = await ai.models.generateContent({
-      model: "gemini-3-pro-preview",
-      contents: { parts },
-      config: {
-        systemInstruction: systemInstruction,
-        responseMimeType: "application/json",
-        responseSchema: schema,
-        temperature: feature === StudyFeature.MOOD_BOOSTER ? 1.0 : (mode === StudyMode.FUN ? 0.8 : 0.3),
+  if (base64Audio) {
+    parts.unshift({
+      inlineData: {
+        mimeType: (audioBlob?.type || "audio/webm").split(';')[0],
+        data: base64Audio,
       },
     });
-
-    if (response.text) {
-      const parsedResponse = JSON.parse(response.text) as StudyResponse;
-
-      // Check if image generation is needed
-      if (parsedResponse.imagePrompt) {
-        try {
-          const imageResp = await ai.models.generateContent({
-             model: 'gemini-2.5-flash-image',
-             contents: {
-               parts: [{ text: parsedResponse.imagePrompt }],
-             },
-             config: {
-               imageConfig: { aspectRatio: "4:3" }
-             },
-          });
-          
-          for (const part of imageResp.candidates[0].content.parts) {
-            if (part.inlineData) {
-              parsedResponse.imageUri = `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`;
-              break;
-            }
-          }
-        } catch (imageError) {
-          console.error("Image generation failed:", imageError);
-        }
-      }
-
-      return parsedResponse;
-    } else {
-      throw new Error("No response received.");
-    }
-  } catch (error) {
-    console.error("Gemini Error:", error);
-    throw error;
+    parts.push({ text: "The user input is audio. Transcribe it, detect the language, and then perform the requested task in that language." });
   }
+
+  const text = await apiGenerate({
+    contents: { parts },
+    systemInstruction,
+    schema,
+    temperature: feature === StudyFeature.MOOD_BOOSTER ? 1.0 : (mode === StudyMode.FUN ? 0.8 : 0.3),
+  });
+
+  const parsedResponse = parseModelJson<StudyResponse>(text);
+
+  // Check if image generation is needed (failure is non-fatal, as before)
+  if (parsedResponse.imagePrompt) {
+    try {
+      parsedResponse.imageUri = await generateImage(parsedResponse.imagePrompt);
+    } catch (imageError) {
+      console.error("Image generation failed:", imageError);
+    }
+  }
+
+  return parsedResponse;
 };

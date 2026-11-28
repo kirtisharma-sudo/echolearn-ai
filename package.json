@@ -1,24 +1,32 @@
 {
   "name": "echolearn--ai-study-companion",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "module",
+  "engines": {
+    "node": ">=20.12"
+  },
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/dev.mjs",
+    "dev:client": "vite",
+    "dev:server": "node server/index.mjs",
     "build": "vite build",
-    "preview": "vite preview"
+    "typecheck": "tsc --noEmit",
+    "start": "node server/index.mjs",
+    "preview": "vite preview",
+    "check:gemini": "node scripts/check-gemini.mjs"
   },
   "dependencies": {
-    "react": "^19.2.1",
-    "react-dom": "^19.2.1",
-    "recharts": "^3.5.1",
-    "@google/genai": "^1.32.0",
-    "lucide-react": "^0.556.0",
-    "canvas-confetti": "^1.9.4"
+    "@google/genai": "^1.32.0"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
     "@vitejs/plugin-react": "^5.0.0",
+    "canvas-confetti": "^1.9.4",
+    "lucide-react": "^0.556.0",
+    "react": "^19.2.1",
+    "react-dom": "^19.2.1",
+    "recharts": "^3.5.1",
     "typescript": "~5.8.2",
     "vite": "^6.2.0"
   }
