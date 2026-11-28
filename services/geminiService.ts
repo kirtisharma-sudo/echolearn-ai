@@ -1,4 +1,4 @@
-import { StudyResponse, StudyFeature, StudyMode, AppLanguage } from '../types';
+import { StudyResponse, StudyFeature, StudyMode, AppLanguage, StudentProfile } from '../types';
 import { blobToBase64 } from '../utils/audioUtils';
 import { apiGenerate, apiImage, apiTTS, parseModelJson } from './api';
 
@@ -111,7 +111,8 @@ export const generateStudyHelp = async (
   language: AppLanguage,
   inputText: string,
   audioBlob?: Blob,
-  studyTimeMinutes: number = 0
+  studyTimeMinutes: number = 0,
+  profile?: StudentProfile | null
 ): Promise<StudyResponse> => {
 
   let base64Audio = null;
@@ -124,13 +125,15 @@ export const generateStudyHelp = async (
     Current Mode: ${mode.toUpperCase()}.
     Default Target Language: ${language}.
 
-    🌍 **MULTILINGUAL RULE (CRITICAL)**:
-    Detect the language of the user's input.
-    - If the user asks/speaks in Spanish, **ANSWER IN SPANISH**.
-    - If the user asks/speaks in French, **ANSWER IN FRENCH**.
-    - If the user asks in English, answer in English.
-    - Only use the 'Default Target Language' if the input language is ambiguous or if the user explicitly asks to learn that language.
-    - NEVER reply in English if the user is asking a question in another language (unless they ask for a translation).
+    ${profile ? `STUDENT: Class ${profile.classLevel} (Indian school student), favourite subject ${profile.subject}. Pitch vocabulary and examples for this class. Preferred reply language: ${profile.language === 'hi' ? 'Hindi (Devanagari)' : profile.language === 'hinglish' ? 'Hinglish (Hindi written in Roman letters, mixed with simple English)' : 'English'}.` : ''}
+
+    🌍 **LANGUAGE RULE (CRITICAL)**:
+    Detect the language of the user's input and answer in that language.
+    - Hindi input -> answer in Hindi (Devanagari). Hinglish (Roman-script Hindi) input -> answer in Hinglish.
+    - English input -> answer in English, unless the student's preferred reply language above says otherwise.
+    - For any other language, answer in that language as well as you can.
+    - Use the 'Default Target Language' (${language}) only if the input language is ambiguous or the user asks to learn that language.
+    - NEVER reply in English if the user writes in another language (unless they ask for a translation).
 
     📌 STYLE & TONE:
     - Simple, student-friendly language.

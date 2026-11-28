@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
-import { StudyFeature, StudyMode, AppLanguage, TodoItem, Badge } from '../types';
-import { BookOpen, BrainCircuit, FileText, Calculator, Flame, Clock, Mic2, Layers, HelpCircle, TrendingUp, ListTodo, Award, Zap, Star, Crown, Plus, Trash2, CheckCircle2, Circle, Smile } from 'lucide-react';
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { StudyFeature, StudyMode, Badge } from '../types';
+import { useLearning, setTodos, newId } from '../store/learningStore';
+import { computeStats, computeBadges, weeklyActivity } from '../learning/engine';
+import { fmt } from '../i18n';
+import { MessageSquare, Brain, BookOpen, BrainCircuit, FileText, Calculator, Flame, Clock, Mic2, Layers, HelpCircle, TrendingUp, ListTodo, Award, Zap, Star, Crown, Plus, Trash2, CheckCircle2, Circle, Smile } from 'lucide-react';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { Logo } from './Logo';
 
 interface DashboardProps {
@@ -9,56 +12,35 @@ interface DashboardProps {
   currentMode: StudyMode;
   onSelectMode: (mode: StudyMode) => void;
   translations: any;
+  onOpen: (view: 'CHAT' | 'SPEAK' | 'MIND') => void;
+  aiReady: boolean;
 }
 
-const Dashboard: React.FC<DashboardProps> = ({ onSelectFeature, currentMode, onSelectMode, translations }) => {
+const Dashboard: React.FC<DashboardProps> = ({ onSelectFeature, currentMode, onSelectMode, translations, onOpen, aiReady }) => {
   const t = translations;
-
-  // Mock Data
-  const currentXP = 3450;
-  const nextLevelXP = 5000;
-  const currentLevel = 5;
-
-  // To-Do State
-  const [todos, setTodos] = useState<TodoItem[]>([
-    { id: '1', text: 'Revise Kinetic Energy', completed: false },
-    { id: '2', text: 'Practice 5 Math Problems', completed: true },
-    { id: '3', text: 'Read History Chapter 4', completed: false },
-  ]);
+  const { profile, mastery, activity, todos } = useLearning();
+  const stats = computeStats(activity, mastery);
+  const earned = computeBadges(activity, mastery);
+  const week = weeklyActivity(activity);
+  const hasWeek = week.some((d) => d.activities > 0);
   const [newTodo, setNewTodo] = useState('');
 
   const addTodo = () => {
     if (newTodo.trim()) {
-      setTodos([...todos, { id: Date.now().toString(), text: newTodo, completed: false }]);
+      setTodos([...todos, { id: newId(), text: newTodo.trim().slice(0, 120), completed: false }]);
       setNewTodo('');
     }
   };
-
-  const toggleTodo = (id: string) => {
-    setTodos(todos.map(todo => 
-      todo.id === id ? { ...todo, completed: !todo.completed } : todo
-    ));
-  };
-
-  const deleteTodo = (id: string) => {
-    setTodos(todos.filter(todo => todo.id !== id));
-  };
-
-  const progressData = [
-    { day: 'Mon', score: 65, accuracy: 70 },
-    { day: 'Tue', score: 72, accuracy: 75 },
-    { day: 'Wed', score: 68, accuracy: 72 },
-    { day: 'Thu', score: 85, accuracy: 82 },
-    { day: 'Fri', score: 80, accuracy: 88 },
-    { day: 'Sat', score: 92, accuracy: 90 },
-    { day: 'Sun', score: 95, accuracy: 94 },
-  ];
+  const toggleTodo = (id: string) => setTodos(todos.map((x) => (x.id === id ? { ...x, completed: !x.completed } : x)));
+  const deleteTodo = (id: string) => setTodos(todos.filter((x) => x.id !== id));
 
   const badges: Badge[] = [
-    { id: '1', name: t.badgeStreak || 'Streak Master', desc: '7 Day Streak', icon: 'Zap', unlocked: true },
-    { id: '2', name: t.badgeQuiz || 'Quiz Wizard', desc: 'Score 100%', icon: 'Star', unlocked: true },
-    { id: '3', name: t.badgeEarly || 'Early Bird', desc: 'Study before 8AM', icon: 'Award', unlocked: false },
-    { id: '4', name: t.badgeSolver || 'Problem Solver', desc: 'Solve 50 doubts', icon: 'Crown', unlocked: false },
+    { id: 'first', name: t.badgeFirst, desc: t.badgeFirstDesc, icon: 'Star', unlocked: earned.first },
+    { id: 'voice', name: t.badgeVoice, desc: t.badgeVoiceDesc, icon: 'Mic', unlocked: earned.voice },
+    { id: 'cracker', name: t.badgeCracker, desc: t.badgeCrackerDesc, icon: 'Crown', unlocked: earned.cracker },
+    { id: 'streak', name: t.badgeStreak || 'Streak Master', desc: t.badgeStreakDesc, icon: 'Zap', unlocked: earned.streak },
+    { id: 'quiz', name: t.badgeQuiz || 'Quiz Wizard', desc: t.badgeQuizDesc, icon: 'Star', unlocked: earned.quiz },
+    { id: 'early', name: t.badgeEarly || 'Early Bird', desc: t.badgeEarlyDesc, icon: 'Award', unlocked: earned.early },
   ];
 
   const features = [
@@ -99,7 +81,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onSelectFeature, currentMode, onS
     },
     {
       id: StudyFeature.ECHOSPEAK,
-      title: t.featureEchoSpeakTitle || 'EchoSpeak Evaluator',
+      title: t.featureOralTitle || 'Oral Answer Evaluator',
       desc: t.featureEchoSpeakDesc || 'Oral answer feedback & scoring.',
       icon: <Mic2 className="w-8 h-8 text-pink-400" />,
       color: 'hover:border-pink-500/50 hover:bg-pink-500/10'
@@ -133,6 +115,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onSelectFeature, currentMode, onS
       case 'Star': return <Star className="w-6 h-6" />;
       case 'Award': return <Award className="w-6 h-6" />;
       case 'Crown': return <Crown className="w-6 h-6" />;
+      case 'Mic': return <Mic2 className="w-6 h-6" />;
       default: return <Award className="w-6 h-6" />;
     }
   };
@@ -141,91 +124,79 @@ const Dashboard: React.FC<DashboardProps> = ({ onSelectFeature, currentMode, onS
     <div className="w-full max-w-6xl mx-auto space-y-8 animate-fade-in pb-12">
       
       {/* Welcome & Stats */}
-      <div className="flex flex-col lg:flex-row justify-between items-end gap-6">
+      <div className="flex flex-col lg:flex-row justify-between lg:items-end gap-6">
         <div className="flex items-center gap-4">
-           <div className="bg-slate-800/50 p-4 rounded-3xl border border-white/10 shadow-2xl backdrop-blur-sm">
-             <Logo className="w-16 h-16" />
-           </div>
-           <div>
-             <h2 className="text-3xl font-bold text-white mb-2 font-montserrat">{t.welcome || "Welcome back, Scholar!"}</h2>
-             <div className="flex items-center gap-3">
-               <span className="bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 text-xs px-2 py-1 rounded-md font-bold uppercase tracking-wide">
-                 {t.level || "Level"} {currentLevel}
-               </span>
-               <div className="w-32 h-2 bg-slate-700 rounded-full overflow-hidden">
-                 <div className="h-full bg-gradient-to-r from-indigo-500 to-purple-500" style={{ width: `${(currentXP / nextLevelXP) * 100}%` }}></div>
-               </div>
-               <span className="text-xs text-slate-400 font-mono">{currentXP}/{nextLevelXP} {t.xp || "XP"}</span>
-             </div>
-           </div>
-        </div>
-        
-        <div className="flex gap-4">
-          <div className="bg-slate-800/50 backdrop-blur-md px-5 py-3 rounded-2xl border border-slate-700 flex items-center gap-3 shadow-lg">
-            <div className="p-2 bg-orange-500/20 rounded-lg">
-              <Flame className="w-6 h-6 text-orange-500" />
-            </div>
-            <div>
-              <p className="text-[10px] text-slate-500 uppercase font-bold tracking-wider">{t.streak || "Streak"}</p>
-              <p className="text-white font-bold text-lg">12 Days</p>
+          <div className="bg-slate-800/50 p-4 rounded-3xl border border-white/10 shadow-2xl backdrop-blur-sm"><Logo className="w-16 h-16" /></div>
+          <div>
+            <h2 className="text-3xl font-bold text-white mb-1 font-montserrat">{profile?.name ? fmt(t.homeHello, { name: profile.name }) : t.homeHelloAnon}</h2>
+            <p className="text-slate-400 text-sm max-w-md">{t.homeTagline}</p>
+            <div className="flex items-center gap-3 mt-2">
+              <span className="bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 text-xs px-2 py-1 rounded-md font-bold uppercase tracking-wide">{t.level || 'Level'} {stats.level}</span>
+              <div className="w-32 h-2 bg-slate-700 rounded-full overflow-hidden">
+                <div className="h-full bg-gradient-to-r from-indigo-500 to-purple-500" style={{ width: `${Math.min(100, ((stats.xp - stats.levelStartXp) / (stats.nextLevelXp - stats.levelStartXp)) * 100)}%` }} />
+              </div>
+              <span className="text-xs text-slate-400 font-mono">{stats.xp}/{stats.nextLevelXp} {t.statXP}</span>
             </div>
           </div>
-          <div className="bg-slate-800/50 backdrop-blur-md px-5 py-3 rounded-2xl border border-slate-700 flex items-center gap-3 shadow-lg">
-            <div className="p-2 bg-blue-500/20 rounded-lg">
-               <Clock className="w-6 h-6 text-blue-500" />
-            </div>
-            <div>
-               <p className="text-[10px] text-slate-500 uppercase font-bold tracking-wider">{t.recent || "Recent"}</p>
-               <p className="text-white font-bold text-lg">Physics</p>
-            </div>
+        </div>
+        <div className="flex gap-3 flex-wrap">
+          <div className="bg-slate-800/50 px-4 py-3 rounded-2xl border border-slate-700 flex items-center gap-3">
+            <Flame className="w-6 h-6 text-orange-500" />
+            <div><p className="text-[10px] text-slate-500 uppercase font-bold tracking-wider">{t.statStreak}</p><p className="text-white font-bold text-lg">{stats.streak}</p></div>
+          </div>
+          <div className="bg-slate-800/50 px-4 py-3 rounded-2xl border border-slate-700 flex items-center gap-3">
+            <Brain className="w-6 h-6 text-purple-400" />
+            <div><p className="text-[10px] text-slate-500 uppercase font-bold tracking-wider">{t.statConcepts}</p><p className="text-white font-bold text-lg">{stats.conceptsSeen}</p></div>
+          </div>
+          <div className="bg-slate-800/50 px-4 py-3 rounded-2xl border border-slate-700 flex items-center gap-3">
+            <TrendingUp className="w-6 h-6 text-emerald-400" />
+            <div><p className="text-[10px] text-slate-500 uppercase font-bold tracking-wider">{t.statAccuracy}</p><p className="text-white font-bold text-lg">{stats.accuracy === null ? '—' : `${stats.accuracy}%`}</p></div>
           </div>
         </div>
       </div>
+      {stats.tutorTurns === 0 && stats.xp === 0 && <p className="text-xs text-slate-500 -mt-4">{t.homeEmptyStats}</p>}
+      {!aiReady && <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-100 text-sm px-3 py-2" role="alert">{t.aiOffline}</div>}
+
+      {/* The three experiences */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        {([
+          { id: 'CHAT', title: t.navChat, desc: t.homeChatDesc, icon: <MessageSquare className="w-8 h-8 text-indigo-400" />, cls: 'hover:border-indigo-500/60' },
+          { id: 'SPEAK', title: t.navSpeak, desc: t.homeSpeakDesc, icon: <Mic2 className="w-8 h-8 text-pink-400" />, cls: 'hover:border-pink-500/60' },
+          { id: 'MIND', title: t.navMind, desc: t.homeMindDesc, icon: <Brain className="w-8 h-8 text-purple-400" />, cls: 'hover:border-purple-500/60' },
+        ] as const).map((c) => (
+          <button key={c.id} onClick={() => onOpen(c.id)} className={`p-6 text-left bg-gradient-to-br from-slate-800/80 to-slate-900/80 border border-slate-700/60 rounded-3xl transition hover:-translate-y-1 hover:shadow-2xl ${c.cls}`}>
+            <div className="p-3 bg-slate-900/80 rounded-2xl w-fit mb-4">{c.icon}</div>
+            <h3 className="text-xl font-bold text-white font-montserrat">{c.title}</h3>
+            <p className="text-slate-400 text-sm mt-1 leading-relaxed">{c.desc}</p>
+            <span className="mt-3 inline-block text-xs font-semibold text-indigo-300">{t.homeOpen} →</span>
+          </button>
+        ))}
+      </div>
+      {stats.lastTopic ? (
+        <button onClick={() => onOpen('CHAT')} className="w-full text-left rounded-2xl border border-indigo-500/30 bg-indigo-500/10 px-4 py-3 text-indigo-100 hover:bg-indigo-500/20 transition"><Clock className="w-4 h-4 inline mr-2" />{fmt(t.homeContinue, { topic: stats.lastTopic })}</button>
+      ) : (
+        <button onClick={() => onOpen('CHAT')} className="w-full text-left rounded-2xl border border-indigo-500/30 bg-indigo-500/10 px-4 py-3 text-indigo-100 hover:bg-indigo-500/20 transition">{t.homeStart} →</button>
+      )}
+
+      <h3 id="tools" className="text-xl font-bold text-white font-montserrat scroll-mt-24">{t.homeTools}</h3>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
-        {/* Left Column: Graph & Modes */}
         <div className="lg:col-span-2 space-y-6">
-          {/* Improvement Graph Section */}
-          <div className="bg-slate-800/40 backdrop-blur-lg border border-slate-700/50 rounded-3xl p-6 shadow-2xl relative overflow-hidden group">
-            <div className="flex items-center justify-between mb-6">
-              <div>
-                <h3 className="text-xl font-bold text-white flex items-center gap-2 font-montserrat">
-                  <TrendingUp className="w-5 h-5 text-emerald-400" />
-                  Learning Trajectory
-                </h3>
+          <div className="bg-slate-800/40 backdrop-blur-lg border border-slate-700/50 rounded-3xl p-6">
+            <h3 className="text-lg font-bold text-white flex items-center gap-2 font-montserrat mb-4"><TrendingUp className="w-5 h-5 text-emerald-400" />{t.weekTitle}</h3>
+            {hasWeek ? (
+              <div className="h-52 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={week}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
+                    <XAxis dataKey="day" stroke="#94a3b8" axisLine={false} tickLine={false} />
+                    <YAxis stroke="#94a3b8" axisLine={false} tickLine={false} allowDecimals={false} />
+                    <Tooltip contentStyle={{ backgroundColor: '#1e293b', borderColor: '#334155', borderRadius: 12, color: '#fff' }} />
+                    <Bar dataKey="activities" fill="#6366f1" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
               </div>
-              <div className="flex gap-2 text-sm">
-                 <span className="flex items-center gap-1 text-indigo-300"><span className="w-2 h-2 rounded-full bg-indigo-500"></span> Score</span>
-                 <span className="flex items-center gap-1 text-pink-300"><span className="w-2 h-2 rounded-full bg-pink-500"></span> Accuracy</span>
-              </div>
-            </div>
-            
-            <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={progressData} margin={{ top: 10, right: 0, left: 0, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="colorScore" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#6366f1" stopOpacity={0.3}/>
-                      <stop offset="95%" stopColor="#6366f1" stopOpacity={0}/>
-                    </linearGradient>
-                    <linearGradient id="colorAccuracy" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#ec4899" stopOpacity={0.3}/>
-                      <stop offset="95%" stopColor="#ec4899" stopOpacity={0}/>
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
-                  <XAxis dataKey="day" stroke="#94a3b8" axisLine={false} tickLine={false} dy={10} />
-                  <YAxis stroke="#94a3b8" axisLine={false} tickLine={false} />
-                  <Tooltip 
-                    contentStyle={{ backgroundColor: '#1e293b', borderColor: '#334155', borderRadius: '12px', color: '#fff' }} 
-                    itemStyle={{ color: '#fff' }}
-                  />
-                  <Area type="monotone" dataKey="score" stroke="#6366f1" strokeWidth={3} fillOpacity={1} fill="url(#colorScore)" />
-                  <Area type="monotone" dataKey="accuracy" stroke="#ec4899" strokeWidth={3} fillOpacity={1} fill="url(#colorAccuracy)" />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
+            ) : <p className="text-sm text-slate-400">{t.weekEmpty}</p>}
           </div>
 
           {/* Mode Selector */}
@@ -301,7 +272,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onSelectFeature, currentMode, onS
                  </div>
                ))}
                {todos.length === 0 && (
-                 <p className="text-center text-slate-500 text-sm py-4 italic">No active tasks.</p>
+                 <p className="text-center text-slate-500 text-sm py-4 italic">{t.noTasks}</p>
                )}
              </div>
 

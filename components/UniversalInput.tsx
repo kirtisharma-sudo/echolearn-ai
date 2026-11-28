@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Mic, Send, StopCircle, X, Loader2 } from 'lucide-react';
+import { pickRecorderMime } from '../utils/audioUtils';
 
 interface UniversalInputProps {
   featureTitle: string;
@@ -13,6 +14,7 @@ interface UniversalInputProps {
 const UniversalInput: React.FC<UniversalInputProps> = ({ featureTitle, isProcessing, onSubmit, onCancel, translations: t, customPlaceholder }) => {
   const [text, setText] = useState("");
   const [isRecording, setIsRecording] = useState(false);
+  const [micError, setMicError] = useState<string | null>(null);
   const [recordingDuration, setRecordingDuration] = useState(0);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -28,9 +30,10 @@ const UniversalInput: React.FC<UniversalInputProps> = ({ featureTitle, isProcess
   }, [isRecording]);
 
   const startRecording = async () => {
+    setMicError(null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mediaRecorder = new MediaRecorder(stream);
+      const mediaRecorder = (pickRecorderMime() ? new MediaRecorder(stream, { mimeType: pickRecorderMime() }) : new MediaRecorder(stream));
       mediaRecorderRef.current = mediaRecorder;
       chunksRef.current = [];
 
@@ -39,16 +42,16 @@ const UniversalInput: React.FC<UniversalInputProps> = ({ featureTitle, isProcess
       };
 
       mediaRecorder.onstop = () => {
-        const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
+        const blob = new Blob(chunksRef.current, { type: mediaRecorder.mimeType || 'audio/webm' });
         onSubmit(text, blob); // Auto submit on stop
-        stream.getTracks().forEach(t => t.stop());
+        stream.getTracks().forEach(track => track.stop());
       };
 
       mediaRecorder.start();
       setIsRecording(true);
     } catch (err) {
       console.error("Mic Error", err);
-      alert(t.micError || "Could not access microphone.");
+      setMicError(t.micError || "Could not access microphone.");
     }
   };
 
@@ -80,6 +83,7 @@ const UniversalInput: React.FC<UniversalInputProps> = ({ featureTitle, isProcess
         </button>
       </div>
 
+      {micError && <p className="mb-3 text-sm text-rose-300" role="alert">{micError}</p>}
       <div className="bg-slate-800 p-6 rounded-3xl border border-slate-700 shadow-2xl relative">
         {isRecording ? (
           <div className="h-64 flex flex-col items-center justify-center space-y-6">

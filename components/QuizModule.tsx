@@ -7,10 +7,12 @@ interface QuizModuleProps {
   quizData: QuizItem[];
   title: string;
   onComplete: () => void;
+  /** Called once when the final summary is shown. */
+  onFinish?: (score: number, total: number) => void;
   translations: any;
 }
 
-const QuizModule: React.FC<QuizModuleProps> = ({ quizData, title, onComplete, translations: t }) => {
+const QuizModule: React.FC<QuizModuleProps> = ({ quizData, title, onComplete, onFinish, translations: t }) => {
   const [currentIdx, setCurrentIdx] = useState(0);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
   const [isAnswered, setIsAnswered] = useState(false);
@@ -43,6 +45,7 @@ const QuizModule: React.FC<QuizModuleProps> = ({ quizData, title, onComplete, tr
       setHintUsed(false);
     } else {
       setShowSummary(true);
+      onFinish?.(score, quizData.length);
       if (score >= quizData.length * 0.8) {
          triggerConfetti(150, true);
       }

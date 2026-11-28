@@ -4,7 +4,9 @@ import { ArrowLeft, Share2, Copy, FileText, Calculator, BookOpen, Mic2, CheckCir
 import QuizModule from './QuizModule';
 import { RadialBarChart, RadialBar, PolarAngleAxis, ResponsiveContainer } from 'recharts';
 import { generateTTS } from '../services/geminiService';
-import { playRawAudio, stopAudio } from '../utils/audioUtils';
+import { playRawAudio, stopAudio, unlockAudio } from '../utils/audioUtils';
+import Markdown from './Markdown';
+import { recordQuiz } from '../store/learningStore';
 
 interface ResultViewProps {
   data: StudyResponse;
@@ -19,6 +21,7 @@ const ResultView: React.FC<ResultViewProps> = ({ data, onBack, translations: t }
   const [isLoadingAudio, setIsLoadingAudio] = useState(false);
 
   const handleSpeak = async (textToSpeak: string) => {
+    unlockAudio();
     if (isPlaying) {
       stopAudio();
       setIsPlaying(false);
@@ -52,7 +55,7 @@ const ResultView: React.FC<ResultViewProps> = ({ data, onBack, translations: t }
         <button onClick={handleBack} className="mb-4 flex items-center gap-2 text-slate-400 hover:text-white transition-colors">
            <ArrowLeft className="w-4 h-4" /> {t.backToDashboard || "Back to Dashboard"}
         </button>
-        <QuizModule quizData={data.quizData} onComplete={handleBack} title={data.title} translations={t} />
+        <QuizModule quizData={data.quizData} onComplete={handleBack} onFinish={(sc, total) => recordQuiz((data.title || '').replace(/\b(quiz|mcq|test)\b/gi, '').replace(/\s+/g, ' ').trim() || data.title || 'Quiz', sc, total)} title={data.title} translations={t} />
       </div>
     );
   }
@@ -342,16 +345,7 @@ const ResultView: React.FC<ResultViewProps> = ({ data, onBack, translations: t }
             prose-pre:bg-slate-900 prose-pre:border prose-pre:border-slate-700 prose-pre:rounded-2xl
             prose-blockquote:border-l-4 prose-blockquote:border-indigo-500 prose-blockquote:bg-slate-900/30 prose-blockquote:py-2 prose-blockquote:px-4 prose-blockquote:rounded-r-lg prose-blockquote:not-italic
           ">
-            {/* Simple Markdown Rendering */}
-            {data.markdownContent?.split('\n').map((line, i) => {
-              if (line.startsWith('###')) return <h3 key={i} className="mt-8 mb-4 text-xl flex items-center gap-2">{line.replace('###', '')}</h3>;
-              if (line.startsWith('##')) return <h2 key={i} className="mt-10 mb-5 text-2xl border-b border-slate-700 pb-3">{line.replace('##', '')}</h2>;
-              if (line.startsWith('🔹')) return <h3 key={i} className="mt-8 mb-3 text-lg font-bold text-indigo-300 flex items-center gap-2">{line}</h3>;
-              if (line.startsWith('- ')) return <li key={i} className="ml-4 list-disc mb-1">{line.replace('- ', '')}</li>;
-              if (line.startsWith('1. ')) return <li key={i} className="ml-4 list-decimal mb-1">{line.replace(/^\d+\.\s/, '')}</li>;
-              if (line.trim() === '') return <div key={i} className="h-2"></div>;
-              return <p key={i} className="mb-3">{line}</p>;
-            })}
+            <Markdown text={data.markdownContent || ''} />
           </div>
         </div>
       </div>
