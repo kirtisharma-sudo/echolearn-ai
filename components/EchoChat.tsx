@@ -65,11 +65,11 @@ const EchoChat: React.FC<EchoChatProps> = ({ tutor, profile, translations: t, ai
   };
 
   return (
-    <div className="w-full max-w-3xl mx-auto flex flex-col flex-1 min-h-0 animate-fade-in" style={{ height: 'calc(100vh - 11rem)' }}>
+    <div className="w-full max-w-3xl mx-auto flex flex-col min-h-[26rem] h-[calc(100dvh-12rem)] md:h-[calc(100dvh-11rem)] animate-fade-in">
       <div className="flex items-center justify-between pb-3">
         <div className="min-w-0">
           <h2 className="text-2xl font-bold text-white font-montserrat">{t.navChat}</h2>
-          <p className="text-sm text-slate-400 truncate">{t.chatSub}</p>
+          <p className="text-sm text-slate-400">{t.chatSub}</p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
           {tutor.currentTopic && (
@@ -143,6 +143,11 @@ const EchoChat: React.FC<EchoChatProps> = ({ tutor, profile, translations: t, ai
       </div>
 
       <div className="pt-3 border-t border-white/10">
+        {pendingCheck && !busy && (
+          <p className="mb-2 px-1 text-xs text-indigo-200 truncate" title={pendingCheck.question}>
+            <span className="font-bold uppercase tracking-wider text-indigo-300">{t.chatQuickCheck}:</span> {pendingCheck.question}
+          </p>
+        )}
         <div className="flex items-end gap-2 bg-slate-800/70 border border-slate-700 rounded-2xl p-2 focus-within:border-indigo-400 transition">
           <textarea
             ref={inputRef}
@@ -154,7 +159,7 @@ const EchoChat: React.FC<EchoChatProps> = ({ tutor, profile, translations: t, ai
               e.target.style.height = `${Math.min(e.target.scrollHeight, 140)}px`;
             }}
             onKeyDown={onKeyDown}
-            placeholder={pendingCheck ? `${t.chatQuickCheck}: ${pendingCheck.question}` : t.chatPlaceholder}
+            placeholder={t.chatPlaceholder}
             aria-label={t.chatPlaceholder}
             className="flex-1 bg-transparent resize-none outline-none text-white placeholder:text-slate-500 px-2 py-2 max-h-36"
           />

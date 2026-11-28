@@ -189,7 +189,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onSelectFeature, currentMode, onS
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={week}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
-                    <XAxis dataKey="day" stroke="#94a3b8" axisLine={false} tickLine={false} />
+                    <XAxis dataKey="day" stroke="#94a3b8" axisLine={false} tickLine={false} interval={0} tick={{ fontSize: 11 }} />
                     <YAxis stroke="#94a3b8" axisLine={false} tickLine={false} allowDecimals={false} />
                     <Tooltip contentStyle={{ backgroundColor: '#1e293b', borderColor: '#334155', borderRadius: 12, color: '#fff' }} />
                     <Bar dataKey="activities" fill="#6366f1" radius={[6, 6, 0, 0]} />
@@ -284,11 +284,11 @@ const Dashboard: React.FC<DashboardProps> = ({ onSelectFeature, currentMode, onS
                  onChange={(e) => setNewTodo(e.target.value)}
                  onKeyDown={(e) => e.key === 'Enter' && addTodo()}
                  placeholder={t.addTodoPlaceholder || "Add a task..."}
-                 className="flex-1 bg-slate-900/60 border border-slate-700 rounded-xl px-4 py-2 text-sm text-white placeholder:text-slate-600 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                 className="flex-1 min-w-0 bg-slate-900/60 border border-slate-700 rounded-xl px-4 py-2 text-sm text-white placeholder:text-slate-600 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                />
                <button 
                  onClick={addTodo}
-                 className="p-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl transition-colors shadow-lg shadow-indigo-500/20"
+                 className="shrink-0 p-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl transition-colors shadow-lg shadow-indigo-500/20" aria-label="Add task"
                >
                  <Plus className="w-5 h-5" />
                </button>

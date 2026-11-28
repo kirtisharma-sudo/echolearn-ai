@@ -50,7 +50,9 @@ The microphone needs **https or localhost**.
 
 ## Scripts
 
-`npm run dev` · `build` · `start` · `typecheck` · `test` (38 unit/plumbing tests) · `check:gemini`
+`npm run dev` · `build` · `start` · `typecheck` · `test` (38 unit/plumbing tests) · `check:gemini` · `test:e2e`
+
+`npm run test:e2e` drives a real browser (Playwright, installed separately: `npm i -g playwright` or similar) against the built app, a **fake** Gemini server (`tests/e2e/mock-gemini.mjs`, test-only) and Chromium's fake microphone: profile persistence, navigation, chat, retry, voice record → confirm → playback → interruption, wrong/correct answers changing mastery, failure states, and zero external network requests. It proves the app's logic and plumbing, not Gemini's real answer quality or real speech recognition.
 
 ## Project layout
 
@@ -65,10 +67,10 @@ The microphone needs **https or localhost**.
 ## Honest status & limitations
 
 - **Real Gemini calls have not been tested** (no API key in the dev environment). The proxy was tested against a mock upstream; run `npm run check:gemini` with your key. Model IDs are defaults you can override.
-- **`docker compose up --build` was not run** (the dev sandbox could not pull Docker Hub images). The compose file validates and the runtime layout was simulated, but treat the Docker build as untested.
+- **`docker compose up --build` was not run.** The dev sandbox had no running Docker daemon and its network policy blocked Docker Hub (HTTP 403 pulling `node:22-alpine`). The compose file validates and the runtime layout was simulated, but treat the Docker build as untested.
 - **Languages:** English, Hindi and Hinglish are the targeted languages. Hindi/Hinglish transcription and voice quality are untested; the Hindi UI strings have not been reviewed by a native speaker. The older UI languages (Spanish, French, German, Chinese, Japanese) are inherited from the original app and untested here.
 - Safari/iOS recording (audio/mp4) acceptance by Gemini is unverified.
-- Tailwind is still loaded from its CDN, so the UI needs internet access to be styled.
+- Styles and fonts (Poppins, Montserrat) are built into the app — no CDN. Montserrat has no Devanagari glyphs, so Hindi headings use the system fallback font.
 - Mastery scores are AI-judged estimates, not exam results. AI answers can be wrong.
 - There is no canned "demo mode": without a key the AI features are simply unavailable.
 - No login: progress lives in one browser and is not synced between devices.

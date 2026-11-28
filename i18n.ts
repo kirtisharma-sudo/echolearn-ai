@@ -527,6 +527,7 @@ const EXTRA_EN: Record<string, string> = {
   speakHint: 'Space bar also starts and stops recording.',
   speakInsecure: 'The microphone only works on https or localhost. Open the app that way, or type instead.',
   speakFailed: 'Recording failed. Please try again or type instead.',
+  speakPlayFailed: "I couldn't play the answer aloud. You can still read it below.",
   serverDown: 'Cannot reach the EchoLearn server. Check that it is running.',
   speakVoiceNote: 'Voice answers are checked by AI and can be wrong. Always confirm what you heard.',
   // mind
@@ -598,6 +599,7 @@ const EXTRA_HI: Record<string, string> = {
   speakHint: 'स्पेस बार से भी रिकॉर्डिंग शुरू/बंद होती है।',
   speakInsecure: 'माइक केवल https या localhost पर काम करता है। ऐप उसी तरह खोलिए, या लिखकर पूछिए।',
   speakFailed: 'रिकॉर्डिंग नहीं हो पाई। फिर कोशिश कीजिए या लिखकर पूछिए।',
+  speakPlayFailed: 'मैं जवाब बोलकर नहीं सुना पाया। आप उसे नीचे पढ़ सकते हैं।',
   serverDown: 'EchoLearn सर्वर से संपर्क नहीं हो पा रहा। जाँचिए कि वह चल रहा है।',
   speakVoiceNote: 'आवाज़ वाले जवाब AI से जाँचे जाते हैं और गलत हो सकते हैं। भेजने से पहले हमेशा जाँच लीजिए।',
   mindSub: 'आपने क्या समझा, क्या अभी कठिन है, और ट्यूटर कैसे बदलकर समझाता है।',
