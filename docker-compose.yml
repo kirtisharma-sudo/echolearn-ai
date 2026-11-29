@@ -1,0 +1,17 @@
+services:
+  echolearn:
+    build: .
+    image: echolearn:latest
+    ports:
+      - "${HOST_PORT:-3000}:3000"
+    environment:
+      # Read from your shell or from a ".env" file next to this file. Empty = not configured.
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      GEMINI_TTS_MODEL: ${GEMINI_TTS_MODEL:-}
+      GEMINI_IMAGE_MODEL: ${GEMINI_IMAGE_MODEL:-}
+      GEMINI_TTS_VOICE: ${GEMINI_TTS_VOICE:-}
+      GEMINI_THINKING_BUDGET: ${GEMINI_THINKING_BUDGET:-}
+      RATE_LIMIT_PER_MIN: ${RATE_LIMIT_PER_MIN:-}
+      TRUST_PROXY: ${TRUST_PROXY:-}
+    restart: unless-stopped
