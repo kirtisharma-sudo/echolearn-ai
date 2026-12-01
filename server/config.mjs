@@ -24,6 +24,7 @@ export const config = {
   host: str('HOST', '0.0.0.0'),
   apiKey: rawKey && !placeholder.test(rawKey) ? rawKey : '',
   baseUrl: str('GEMINI_BASE_URL'), // advanced / testing only
+  apiVersion: str('GEMINI_API_VERSION', 'v1beta'),
   models: {
     text: str('GEMINI_MODEL', 'gemini-3.8-flash'),
     tts: str('GEMINI_TTS_MODEL', 'gemini-3.8-flash-tts'),

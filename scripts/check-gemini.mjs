@@ -11,7 +11,10 @@ if (!config.apiKey) {
 
 const ai = new GoogleGenAI({
   apiKey: config.apiKey,
-  ...(config.baseUrl ? { httpOptions: { baseUrl: config.baseUrl } } : {}),
+  httpOptions: {
+    ...(config.baseUrl ? { baseUrl: config.baseUrl } : {}),
+    apiVersion: config.apiVersion,
+  },
 });
 
 const safe = (m) => String(m).split(config.apiKey).join('[redacted]').slice(0, 200);
@@ -37,42 +40,41 @@ async function check(label, model, fn) {
 }
 
 await check('text', config.models.text, async () => {
-  const r = await ai.models.generateContent({ model: config.models.text, contents: 'Reply with the single word: ok' });
-  return `reply="${(r.text || '').trim().slice(0, 40)}"`;
+  const r = await ai.interactions.create({ model: config.models.text, input: 'Reply with the single word: ok' });
+  const text = r.outputs?.find((output) => output.type === 'text')?.text || '';
+  return `reply="${text.trim().slice(0, 40)}"`;
 });
 
 await check('json', config.models.text, async () => {
-  const r = await ai.models.generateContent({
+  const r = await ai.interactions.create({
     model: config.models.text,
-    contents: 'Return {"ok": true}',
-    config: {
-      responseMimeType: 'application/json',
-      responseSchema: { type: 'OBJECT', properties: { ok: { type: 'BOOLEAN' } }, required: ['ok'] },
-    },
+    input: 'Return {"ok": true}',
+    response_format: { type: 'text', mime_type: 'application/json', schema: { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'] } },
   });
-  JSON.parse(r.text);
+  const text = r.outputs?.find((output) => output.type === 'text')?.text || '';
+  JSON.parse(text);
 });
 
 await check('tts', config.models.tts, async () => {
-  const r = await ai.models.generateContent({
+  const r = await ai.interactions.create({
     model: config.models.tts,
-    contents: [{ parts: [{ text: 'Hello. नमस्ते.' }] }],
-    config: {
-      responseModalities: ['AUDIO'],
-      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: config.ttsVoice } } },
-    },
+    input: 'Hello. नमस्ते.',
+    response_modalities: ['audio'],
+    generation_config: { speech_config: [{ voice: config.ttsVoice }] },
   });
-  const part = r.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
+  const part = r.outputs?.find((output) => output.type === 'audio' && output.data);
   if (!part) throw new Error('no audio returned');
-  return part.inlineData.mimeType;
+  return part.mime_type || 'audio/wav';
 });
 
 await check('image', config.models.image, async () => {
-  const r = await ai.models.generateContent({
+  const r = await ai.interactions.create({
     model: config.models.image,
-    contents: { parts: [{ text: 'A simple blue circle on white' }] },
+    input: 'A simple blue circle on white',
+    response_modalities: ['image'],
+    generation_config: { image_config: { aspect_ratio: '4:3' } },
   });
-  const part = r.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
+  const part = r.outputs?.find((output) => output.type === 'image' && output.data);
   if (!part) throw new Error('no image returned');
 });
 

@@ -21,7 +21,10 @@ const getClient = () => {
   if (!client) {
     client = new GoogleGenAI({
       apiKey: config.apiKey,
-      ...(config.baseUrl ? { httpOptions: { baseUrl: config.baseUrl } } : {}),
+      httpOptions: {
+        ...(config.baseUrl ? { baseUrl: config.baseUrl } : {}),
+        apiVersion: config.apiVersion,
+      },
     });
   }
   return client;
@@ -78,6 +81,40 @@ const readJson = (req) =>
     req.on('error', reject);
   });
 
+const interactionsInput = (contents) => {
+  const toContent = (parts, prefix = '') => {
+    const out = [];
+    for (const part of Array.isArray(parts) ? parts : []) {
+      const inline = part.inlineData || part.inline_data;
+      if (inline?.data) {
+        out.push({ type: 'audio', data: inline.data, mime_type: inline.mimeType || inline.mime_type || 'audio/webm' });
+      } else if (typeof part.text === 'string') {
+        out.push({ type: 'text', text: `${prefix}${part.text}` });
+      }
+    }
+    return out;
+  };
+
+  if (typeof contents === 'string') return contents;
+  if (Array.isArray(contents)) {
+    return contents.flatMap((turn) => {
+      const role = turn?.role ? `[${String(turn.role).toUpperCase()}]\n` : '';
+      return toContent(turn?.parts, role);
+    });
+  }
+  if (contents && typeof contents === 'object') {
+    if (Array.isArray(contents.parts)) return toContent(contents.parts);
+  }
+  return String(contents ?? '');
+};
+
+const interactionText = (interaction) => {
+  for (const output of interaction?.outputs || []) {
+    if (output?.type === 'text' && typeof output.text === 'string') return output.text;
+  }
+  return '';
+};
+
 const withTimeout = (promise, ms) =>
   Promise.race([
     promise,
@@ -128,26 +165,28 @@ const handlers = {
   async generate(body) {
     const ai = requireClient();
     const { contents, systemInstruction, schema } = body;
-    if (!contents || (typeof contents !== 'object')) throw new HttpError(400, 'BAD_REQUEST', '"contents" is required.');
+    if (contents === undefined || contents === null || contents === '') throw new HttpError(400, 'BAD_REQUEST', '"contents" is required.');
     let temperature = Number(body.temperature);
     if (!Number.isFinite(temperature)) temperature = 0.4;
     temperature = Math.min(2, Math.max(0, temperature));
 
-    const cfg = { temperature };
-    if (typeof systemInstruction === 'string' && systemInstruction) cfg.systemInstruction = systemInstruction.slice(0, 20000);
-    if (schema && typeof schema === 'object') {
-      cfg.responseMimeType = 'application/json';
-      cfg.responseSchema = schema;
-    }
-    if (config.thinkingBudget !== null && Number.isFinite(config.thinkingBudget)) {
-      cfg.thinkingConfig = { thinkingBudget: config.thinkingBudget };
-    }
 
-    const response = await withTimeout(
-      ai.models.generateContent({ model: config.models.text, contents, config: cfg }),
-      config.upstreamTimeoutMs,
-    );
-    const text = response.text;
+    const params = {
+      model: config.models.text,
+      input: interactionsInput(contents),
+      generation_config: {
+        temperature,
+        ...(config.thinkingBudget !== null && Number.isFinite(config.thinkingBudget)
+          ? { thinking_level: config.thinkingBudget }
+          : {}),
+      },
+      ...(typeof systemInstruction === 'string' && systemInstruction ? { system_instruction: systemInstruction.slice(0, 20000) } : {}),
+      ...(schema && typeof schema === 'object'
+        ? { response_format: { type: 'text', mime_type: 'application/json', schema } }
+        : {}),
+    };
+    const response = await withTimeout(ai.interactions.create(params), config.upstreamTimeoutMs);
+    const text = interactionText(response);
     if (!text) throw new HttpError(502, 'EMPTY_RESPONSE', 'The AI returned an empty response.');
     return { text };
   },
@@ -157,21 +196,16 @@ const handlers = {
     const text = String(body.text ?? '').trim().slice(0, 2500);
     if (!text) throw new HttpError(400, 'BAD_REQUEST', '"text" is required.');
 
-    const response = await withTimeout(
-      ai.models.generateContent({
-        model: config.models.tts,
-        contents: [{ parts: [{ text }] }],
-        config: {
-          responseModalities: ['AUDIO'],
-          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: config.ttsVoice } } },
-        },
-      }),
-      config.upstreamTimeoutMs,
-    );
-    const part = response.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
+    const response = await withTimeout(ai.interactions.create({
+      model: config.models.tts,
+      input: text,
+      response_modalities: ['audio'],
+      generation_config: { speech_config: [{ voice: config.ttsVoice }] },
+    }), config.upstreamTimeoutMs);
+    const part = (response?.outputs || []).find((output) => output?.type === 'audio' && output?.data);
     if (!part) throw new HttpError(502, 'EMPTY_RESPONSE', 'No audio was generated.');
-    const mimeType = part.inlineData.mimeType || 'audio/L16;rate=24000';
-    const { audio, sampleRate } = normalizeTtsAudio(part.inlineData.data, mimeType);
+    const mimeType = part.mime_type || 'audio/wav';
+    const { audio, sampleRate } = normalizeTtsAudio(part.data, mimeType);
     return { audio, mimeType, sampleRate };
   },
 
@@ -180,17 +214,15 @@ const handlers = {
     const prompt = String(body.prompt ?? '').trim().slice(0, 1200);
     if (!prompt) throw new HttpError(400, 'BAD_REQUEST', '"prompt" is required.');
 
-    const response = await withTimeout(
-      ai.models.generateContent({
-        model: config.models.image,
-        contents: { parts: [{ text: prompt }] },
-        config: { imageConfig: { aspectRatio: '4:3' } },
-      }),
-      config.upstreamTimeoutMs,
-    );
-    const part = response.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
+    const response = await withTimeout(ai.interactions.create({
+      model: config.models.image,
+      input: prompt,
+      response_modalities: ['image'],
+      generation_config: { image_config: { aspect_ratio: '4:3' } },
+    }), config.upstreamTimeoutMs);
+    const part = (response?.outputs || []).find((output) => output?.type === 'image' && output?.data);
     if (!part) throw new HttpError(502, 'EMPTY_RESPONSE', 'No image was generated.');
-    return { image: `data:${part.inlineData.mimeType};base64,${part.inlineData.data}` };
+    return { image: `data:${part.mime_type || 'image/png'};base64,${part.data}` };
   },
 };
 
