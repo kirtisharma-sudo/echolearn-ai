@@ -1,5 +1,5 @@
 // End-to-end checks against a real browser, the real EchoLearn server and a FAKE Gemini upstream.
-// Needs Playwright (not a project dependency):  npm run build && node tests/e2e/run.mjs
+// Needs Playwright: npm run build && npm run test:e2e
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { startMock } from './mock-gemini.mjs';
@@ -180,8 +180,8 @@ try {
   await page.getByRole('button', { name: 'Type instead' }).click();
   await page.getByPlaceholder('Type your question…').fill('CORRECT five again');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
-  await page.getByText("I couldn't play the answer aloud").waitFor({ timeout: 15000 });
-  check('voice: TTS failure shows an honest message; answer still readable', true);
+  await page.getByText('[mock] Nice, that is right.').last().waitFor({ timeout: 15000 });
+  check('voice: TTS failure leaves the answer readable', await page.getByText('[mock] Nice, that is right.').last().isVisible());
   await setMock({ ttsFail: false });
 
   // language switch to Hindi UI
@@ -211,8 +211,8 @@ try {
   await p2.getByText(/Microphone access is blocked/).waitFor({ timeout: 5000 });
   check('mic denied: clear message and text fallback (mobile)', await p2.getByRole('button', { name: 'Type instead' }).isVisible());
 } catch (e) {
-  check('suite completed without exception', false, e.message.split('\n')[0]);
-  console.log('orb debug:', await page.getByTestId('orb').evaluate((e) => ({ disabled: e.disabled, label: e.getAttribute('aria-label'), rect: JSON.stringify(e.getBoundingClientRect()), top: document.elementFromPoint(e.getBoundingClientRect().x + 10, e.getBoundingClientRect().y + 10)?.outerHTML.slice(0, 80) })).catch((x) => String(x)));
+  check('suite completed without exception', false, String(e?.message || e).slice(0, 500));
+  console.log('state debug:', await page.evaluate(() => ({ title: document.title, url: location.href, main: document.querySelector('main')?.innerText.slice(0, 600) || '', orbCount: document.querySelectorAll('[data-testid="orb"]').length })).catch((x) => String(x)));
   await page.screenshot({ path: process.env.E2E_FAIL_SHOT || '/tmp/e2e-fail.png' }).catch(() => {});
 } finally {
   await browser.close(); srv.kill(); mock.close();

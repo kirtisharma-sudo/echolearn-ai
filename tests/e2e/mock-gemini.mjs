@@ -50,8 +50,8 @@ export function startMock(port) {
 
       if (student.includes('FAILME') && !failedOnce.has(student)) {
         failedOnce.add(student);
-        res.writeHead(503, { 'content-type': 'application/json' });
-        return res.end(JSON.stringify({ error: { code: 503, message: 'overloaded', status: 'UNAVAILABLE' } }));
+        res.writeHead(400, { 'content-type': 'application/json' });
+        return res.end(JSON.stringify({ error: { code: 400, message: 'simulated upstream failure', status: 'INVALID_ARGUMENT' } }));
       }
 
       const turn = { reply: '', topic: 'Fractions', subject: 'Maths', evaluation: { verdict: 'none', confidence: 0, misconception: '', whatTheyGotRight: '' }, checkQuestion: '', checkRubric: '', suggestions: ['Give me an example'], imagePrompt: 'diagram of a fraction' };

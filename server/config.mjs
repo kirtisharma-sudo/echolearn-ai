@@ -35,6 +35,6 @@ export const config = {
   thinkingBudget: str('GEMINI_THINKING_BUDGET') === '' ? null : Number(str('GEMINI_THINKING_BUDGET')),
   rateLimitPerMinute: num('RATE_LIMIT_PER_MIN', 60),
   maxBodyBytes: num('MAX_BODY_MB', 12) * 1024 * 1024,
-  upstreamTimeoutMs: num('UPSTREAM_TIMEOUT_MS', 60000),
+  upstreamTimeoutMs: num('UPSTREAM_TIMEOUT_MS', 50000),
   trustProxy: str('TRUST_PROXY') === '1',
 };
