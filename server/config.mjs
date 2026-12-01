@@ -24,6 +24,7 @@ export const config = {
   host: str('HOST', '0.0.0.0'),
   apiKey: rawKey && !placeholder.test(rawKey) ? rawKey : '',
   baseUrl: str('GEMINI_BASE_URL'), // advanced / testing only
+  apiVersion: str('GEMINI_API_VERSION', 'v1beta'),
   models: {
     text: str('GEMINI_MODEL', 'gemini-3.8-flash'),
     tts: str('GEMINI_TTS_MODEL', 'gemini-3.8-flash-tts'),
@@ -34,6 +35,6 @@ export const config = {
   thinkingBudget: str('GEMINI_THINKING_BUDGET') === '' ? null : Number(str('GEMINI_THINKING_BUDGET')),
   rateLimitPerMinute: num('RATE_LIMIT_PER_MIN', 60),
   maxBodyBytes: num('MAX_BODY_MB', 12) * 1024 * 1024,
-  upstreamTimeoutMs: num('UPSTREAM_TIMEOUT_MS', 60000),
+  upstreamTimeoutMs: num('UPSTREAM_TIMEOUT_MS', 50000),
   trustProxy: str('TRUST_PROXY') === '1',
 };

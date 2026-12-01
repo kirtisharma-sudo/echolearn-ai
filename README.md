@@ -55,7 +55,7 @@ npm run check:gemini               # tests text, JSON, voice (TTS) and image wit
 npm run check:gemini -- --list     # lists the model IDs your key can use
 ```
 
-Default models: text `gemini-3.8-flash`, voice `gemini-3.8-flash-tts`, diagrams `gemini-2.5-flash-image` (override with `GEMINI_MODEL`, `GEMINI_TTS_MODEL`, `GEMINI_IMAGE_MODEL`). These IDs come from Google's published model and deprecation pages, **but they have not been tested against a real key by the author** — Google retires models often (e.g. `gemini-2.5-flash-preview-tts` shut down on 17 Nov 2026, `gemini-2.5-flash-image` is scheduled for 15 Mar 2027). Real Gemini integration counts as working only after `npm run check:gemini` prints `All checks passed`.
+Default models: text `gemini-3.8-flash`, voice `gemini-3.8-flash-tts`, diagrams `gemini-2.5-flash-image` (override with `GEMINI_MODEL`, `GEMINI_TTS_MODEL`, `GEMINI_IMAGE_MODEL`). The backend uses `@google/genai` 3.6.1 and `client.interactions.create()` with the `v1beta` API version. Google retires models often, so real integration is valid only after `npm run check:gemini` prints `All checks passed`.
 
 ### Production / Docker
 
@@ -64,13 +64,25 @@ npm run build && npm start          # serves dist + API on PORT (default 8787)
 docker compose up --build           # http://localhost:3000 (change with HOST_PORT)
 ```
 
+### Vercel deployment
+
+The frontend and existing API routes are deployed together through Vercel Functions:
+
+1. Import this repository into Vercel and select the `echolearn-multimodal` branch.
+2. Vercel detects Vite. The project build is `npm run build` and the output directory is `dist`.
+3. In **Project Settings → Environment Variables**, add `GEMINI_API_KEY` for Production and any Preview environments that need AI. Do not use a `VITE_` prefix.
+4. Set `UPSTREAM_TIMEOUT_MS=50000` in Vercel to leave time for the function to return its timeout response before the configured 60-second maximum. Optional model and server variables include `GEMINI_MODEL`, `GEMINI_TTS_MODEL`, `GEMINI_IMAGE_MODEL`, `GEMINI_API_VERSION`, `GEMINI_TTS_VOICE`, `GEMINI_THINKING_BUDGET`, `RATE_LIMIT_PER_MIN` and `TRUST_PROXY`.
+5. Deploy. `/api/health`, `/api/generate`, `/api/tts` and `/api/image` are handled by serverless functions; the browser continues to use relative `/api/*` URLs.
+
+The serverless rate limiter is process-local and therefore best-effort across Vercel instances. It does not replace a shared production rate limiter. API handlers do not serve `dist/`, listen on a port or keep durable server state.
+
 The app **starts and the main screen loads without an API key**; AI features show a clear "not set up" notice until a key is added. Get a key at https://aistudio.google.com/apikey. Environment variables: see `.env.example`. The microphone needs **https or localhost**.
 
 ## Scripts
 
-`npm run dev` · `build` · `start` · `typecheck` · `test` (38 unit/plumbing tests) · `check:gemini` · `test:e2e`
+`npm run dev` · `build` · `start` · `typecheck` · `test` (41 unit/plumbing tests) · `check:gemini` · `test:e2e`
 
-`npm run test:e2e` drives a real browser (Playwright, installed separately: `npm i -g playwright` or similar) against the built app, a **fake** Gemini server (`tests/e2e/mock-gemini.mjs`, test-only) and Chromium's fake microphone: profile persistence, navigation, chat, retry, voice record → confirm → playback → interruption, wrong/correct answers changing mastery, failure states, and zero external network requests. It proves the app's logic and plumbing, not Gemini's real answer quality or real speech recognition.
+`npm run test:e2e` drives a real browser (Playwright is a project dev dependency) against the built app, a **fake** Interactions API server (`tests/e2e/mock-gemini.mjs`, test-only) and Chromium's fake microphone: profile persistence, navigation, chat, retry, voice record → confirm → playback → interruption, wrong/correct answers changing mastery, failure states, and zero external network requests. The suite contains 48 browser checks. Install Chromium once with `npx playwright install chromium`. It proves app logic and plumbing, not Gemini answer quality or real speech recognition.
 
 ## Project layout
 
@@ -84,10 +96,10 @@ The app **starts and the main screen loads without an API key**; AI features sho
 
 ## Honest status & limitations
 
-- **Real Gemini calls have not been tested** (no API key in the dev environment). The proxy was tested against a mock upstream; run `npm run check:gemini` with your key. Model IDs are defaults you can override.
-- **`docker compose up --build` was not run.** The dev sandbox had no running Docker daemon and its network policy blocked Docker Hub (HTTP 403 pulling `node:22-alpine`). The compose file validates and the runtime layout was simulated, but treat the Docker build as untested.
+- **Real Gemini calls:** last run used the configured key, but text requests were blocked by temporary 503/daily quota responses and image/TTS quota exhausted or returned no usable TTS output. The real API checks therefore remain `UNVERIFIED`/quota-blocked; only run `npm run check:gemini` with quota available.
+- **Docker:** `docker`/Docker Compose was not available in this environment, so compose config/build/run remain `UNVERIFIED`. Do not claim the image was built here.
 - **Languages:** English, Hindi and Hinglish are the targeted languages. Hindi/Hinglish transcription and voice quality are untested; the Hindi UI strings have not been reviewed by a native speaker. The older UI languages (Spanish, French, German, Chinese, Japanese) are inherited from the original app and untested here.
-- **Gemini 3.8 voice API shape is unverified.** Google's current speech docs show the newer *Interactions API* for `gemini-3.8-flash-tts`; this app uses `generateContent` (with WAV output handled). If `npm run check:gemini` fails on the `tts` line, set `GEMINI_TTS_MODEL` to another model from `-- --list`; the app falls back to the browser's built-in voice when AI voice fails.
+- **Gemini 3.8 voice API shape remains unverified with a real key.** The app now uses `client.interactions.create()` and normalises returned WAV/PCM audio before the `/api/tts` player contract. The last real check returned no usable TTS output and did not prove browser playback. Set `GEMINI_TTS_MODEL` to another model from `-- --list` if needed; the app falls back to the browser voice when AI voice fails.
 - Safari/iOS recording (audio/mp4) acceptance by Gemini is unverified.
 - Styles and fonts (Poppins, Montserrat) are built into the app — no CDN. Montserrat has no Devanagari glyphs, so Hindi headings use the system fallback font.
 - Mastery scores are AI-judged estimates, not exam results. AI answers can be wrong.

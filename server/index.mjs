@@ -7,25 +7,10 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GoogleGenAI } from '@google/genai';
-import { normalizeTtsAudio } from './audio.mjs';
-import { config } from './config.mjs';
+import { config, dispatchApi, HttpError, mapUpstreamError, scrub } from './core.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.resolve(__dirname, '..', 'dist');
-
-// ---------- Gemini client (created lazily so the server starts without a key) ----------
-let client = null;
-const getClient = () => {
-  if (!config.apiKey) return null;
-  if (!client) {
-    client = new GoogleGenAI({
-      apiKey: config.apiKey,
-      ...(config.baseUrl ? { httpOptions: { baseUrl: config.baseUrl } } : {}),
-    });
-  }
-  return client;
-};
 
 // ---------- helpers ----------
 const json = (res, status, body) => {
@@ -39,21 +24,6 @@ const json = (res, status, body) => {
 };
 
 const fail = (res, status, code, message) => json(res, status, { error: message, code });
-
-class HttpError extends Error {
-  constructor(status, code, message) {
-    super(message);
-    this.status = status;
-    this.code = code;
-  }
-}
-
-// Remove anything that looks like the key from text before logging / returning it.
-const scrub = (text) => {
-  let out = String(text ?? '');
-  if (config.apiKey) out = out.split(config.apiKey).join('[redacted]');
-  return out.replace(/AIza[0-9A-Za-z_-]{20,}/g, '[redacted]').slice(0, 300);
-};
 
 const readJson = (req) =>
   new Promise((resolve, reject) => {
@@ -78,24 +48,6 @@ const readJson = (req) =>
     req.on('error', reject);
   });
 
-const withTimeout = (promise, ms) =>
-  Promise.race([
-    promise,
-    new Promise((_, rej) => setTimeout(() => rej(new HttpError(504, 'TIMEOUT', 'The AI took too long to respond.')), ms)),
-  ]);
-
-// Map SDK / network errors to safe, useful responses.
-const mapUpstreamError = (err) => {
-  if (err instanceof HttpError) return err;
-  const status = Number(err?.status) || 0;
-  const msg = scrub(err?.message);
-  if (status === 429) return new HttpError(429, 'RATE_LIMITED', 'The AI service is busy or the quota is used up. Please try again shortly.');
-  if (status === 400 && /api key|API_KEY_INVALID/i.test(msg)) return new HttpError(502, 'UPSTREAM_AUTH', 'The configured Gemini API key was rejected.');
-  if (status === 401 || status === 403) return new HttpError(502, 'UPSTREAM_AUTH', 'The configured Gemini API key was rejected or lacks access to this model.');
-  if (status === 404) return new HttpError(502, 'UPSTREAM_MODEL', 'The configured Gemini model was not found. Check GEMINI_MODEL / GEMINI_TTS_MODEL / GEMINI_IMAGE_MODEL.');
-  return new HttpError(502, 'UPSTREAM_ERROR', 'The AI service returned an error. Please try again.');
-};
-
 // ---------- simple per-IP rate limiting ----------
 const hits = new Map();
 const clientIp = (req) =>
@@ -117,105 +69,22 @@ setInterval(() => {
   }
 }, 60_000).unref();
 
-// ---------- API handlers ----------
-const requireClient = () => {
-  const ai = getClient();
-  if (!ai) throw new HttpError(503, 'AI_NOT_CONFIGURED', 'The AI is not configured on this server. Set GEMINI_API_KEY and restart.');
-  return ai;
-};
-
-const handlers = {
-  async generate(body) {
-    const ai = requireClient();
-    const { contents, systemInstruction, schema } = body;
-    if (!contents || (typeof contents !== 'object')) throw new HttpError(400, 'BAD_REQUEST', '"contents" is required.');
-    let temperature = Number(body.temperature);
-    if (!Number.isFinite(temperature)) temperature = 0.4;
-    temperature = Math.min(2, Math.max(0, temperature));
-
-    const cfg = { temperature };
-    if (typeof systemInstruction === 'string' && systemInstruction) cfg.systemInstruction = systemInstruction.slice(0, 20000);
-    if (schema && typeof schema === 'object') {
-      cfg.responseMimeType = 'application/json';
-      cfg.responseSchema = schema;
-    }
-    if (config.thinkingBudget !== null && Number.isFinite(config.thinkingBudget)) {
-      cfg.thinkingConfig = { thinkingBudget: config.thinkingBudget };
-    }
-
-    const response = await withTimeout(
-      ai.models.generateContent({ model: config.models.text, contents, config: cfg }),
-      config.upstreamTimeoutMs,
-    );
-    const text = response.text;
-    if (!text) throw new HttpError(502, 'EMPTY_RESPONSE', 'The AI returned an empty response.');
-    return { text };
-  },
-
-  async tts(body) {
-    const ai = requireClient();
-    const text = String(body.text ?? '').trim().slice(0, 2500);
-    if (!text) throw new HttpError(400, 'BAD_REQUEST', '"text" is required.');
-
-    const response = await withTimeout(
-      ai.models.generateContent({
-        model: config.models.tts,
-        contents: [{ parts: [{ text }] }],
-        config: {
-          responseModalities: ['AUDIO'],
-          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: config.ttsVoice } } },
-        },
-      }),
-      config.upstreamTimeoutMs,
-    );
-    const part = response.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
-    if (!part) throw new HttpError(502, 'EMPTY_RESPONSE', 'No audio was generated.');
-    const mimeType = part.inlineData.mimeType || 'audio/L16;rate=24000';
-    const { audio, sampleRate } = normalizeTtsAudio(part.inlineData.data, mimeType);
-    return { audio, mimeType, sampleRate };
-  },
-
-  async image(body) {
-    const ai = requireClient();
-    const prompt = String(body.prompt ?? '').trim().slice(0, 1200);
-    if (!prompt) throw new HttpError(400, 'BAD_REQUEST', '"prompt" is required.');
-
-    const response = await withTimeout(
-      ai.models.generateContent({
-        model: config.models.image,
-        contents: { parts: [{ text: prompt }] },
-        config: { imageConfig: { aspectRatio: '4:3' } },
-      }),
-      config.upstreamTimeoutMs,
-    );
-    const part = response.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
-    if (!part) throw new HttpError(502, 'EMPTY_RESPONSE', 'No image was generated.');
-    return { image: `data:${part.inlineData.mimeType};base64,${part.inlineData.data}` };
-  },
-};
-
+// ---------- API handler adapter ----------
 async function handleApi(req, res, pathname) {
-  if (pathname === '/api/health' && req.method === 'GET') {
-    return json(res, 200, {
-      ok: true,
-      aiConfigured: Boolean(config.apiKey),
-      models: config.models,
-    });
-  }
-
-  const route = pathname.replace(/^\/api\//, '');
-  if (req.method !== 'POST' || !Object.hasOwn(handlers, route)) {
-    return fail(res, 404, 'NOT_FOUND', 'Unknown API route.');
-  }
-
-  if (rateLimited(req)) return fail(res, 429, 'RATE_LIMITED', 'Too many requests. Please slow down for a moment.');
-
   try {
-    const body = await readJson(req);
-    const result = await handlers[route](body);
-    return json(res, 200, result);
+    const route = pathname.replace(/^\/api\//, '');
+    const knownPost = req.method === 'POST' && ['generate', 'tts', 'image'].includes(route);
+    const body = knownPost ? await readJson(req) : undefined;
+    const result = await dispatchApi({
+      method: req.method,
+      pathname,
+      body,
+      isRateLimited: knownPost ? rateLimited(req) : false,
+    });
+    return json(res, result.status, result.body);
   } catch (err) {
     const mapped = mapUpstreamError(err);
+    const route = pathname.replace(/^\/api\//, '');
     if (!(err instanceof HttpError)) {
       console.error(`[api/${route}] upstream error: status=${err?.status ?? '?'} ${scrub(err?.message)}`);
     }

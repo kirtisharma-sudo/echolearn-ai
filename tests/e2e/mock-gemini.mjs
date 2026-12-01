@@ -14,9 +14,9 @@ function pcmBase64(seconds) {
 }
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
-function respond(res, parts) {
+function respond(res, outputs) {
   res.writeHead(200, { 'content-type': 'application/json' });
-  res.end(JSON.stringify({ candidates: [{ content: { role: 'model', parts }, finishReason: 'STOP' }] }));
+  res.end(JSON.stringify({ id: 'mock-interaction', status: 'completed', outputs }));
 }
 
 export function startMock(port) {
@@ -28,31 +28,30 @@ export function startMock(port) {
         Object.assign(cfg, JSON.parse(body || '{}'));
         res.writeHead(200); return res.end('{}');
       }
-      const m = /models\/([^:]+):generateContent/.exec(req.url || '');
-      if (!m) { res.writeHead(404); return res.end('{}'); }
-      const model = m[1];
+      if (!req.url?.includes('/interactions')) { res.writeHead(404); return res.end('{}'); }
       const json = JSON.parse(body || '{}');
+      const model = json.model || '';
       if (model.includes('tts')) {
         if (cfg.ttsFail) { res.writeHead(500, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: { code: 500, message: 'tts down', status: 'INTERNAL' } })); }
-        return respond(res, [{ inlineData: { mimeType: 'audio/L16;codec=pcm;rate=24000', data: pcmBase64(cfg.ttsSeconds) } }]);
+        return respond(res, [{ type: 'audio', mime_type: 'audio/L16;rate=24000', data: pcmBase64(cfg.ttsSeconds) }]);
       }
-      if (model.includes('image')) return respond(res, [{ inlineData: { mimeType: 'image/png', data: PNG } }]);
+      if (model.includes('image')) return respond(res, [{ type: 'image', mime_type: 'image/png', data: PNG }]);
 
-      const contents = Array.isArray(json.contents) ? json.contents : [json.contents];
-      const parts = contents.flatMap((c) => c?.parts ?? []);
-      const hasAudio = parts.some((p) => p.inlineData && String(p.inlineData.mimeType).startsWith('audio/'));
+      const contents = Array.isArray(json.input) ? json.input : [{ type: 'text', text: String(json.input || '') }];
+      const parts = contents;
+      const hasAudio = parts.some((p) => p.type === 'audio' || p.mime_type?.startsWith('audio/'));
       if (hasAudio) {
         if (cfg.transcribeFail) { res.writeHead(500, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: { code: 500, message: 'stt down', status: 'INTERNAL' } })); }
-        return respond(res, [{ text: JSON.stringify({ transcript: cfg.transcript, language: 'en', confidence: cfg.confidence }) }]);
+        return respond(res, [{ type: 'text', text: JSON.stringify({ transcript: cfg.transcript, language: 'en', confidence: cfg.confidence }) }]);
       }
       const text = parts.map((p) => p.text || '').join('\n');
-      const last = contents[contents.length - 1]?.parts?.map((p) => p.text || '').join('\n') ?? text;
+      const last = contents[contents.length - 1]?.text || text;
       const student = (last.split('[STUDENT MESSAGE]')[1] || last).trim();
 
       if (student.includes('FAILME') && !failedOnce.has(student)) {
         failedOnce.add(student);
-        res.writeHead(503, { 'content-type': 'application/json' });
-        return res.end(JSON.stringify({ error: { code: 503, message: 'overloaded', status: 'UNAVAILABLE' } }));
+        res.writeHead(400, { 'content-type': 'application/json' });
+        return res.end(JSON.stringify({ error: { code: 400, message: 'simulated upstream failure', status: 'INVALID_ARGUMENT' } }));
       }
 
       const turn = { reply: '', topic: 'Fractions', subject: 'Maths', evaluation: { verdict: 'none', confidence: 0, misconception: '', whatTheyGotRight: '' }, checkQuestion: '', checkRubric: '', suggestions: ['Give me an example'], imagePrompt: 'diagram of a fraction' };
@@ -76,7 +75,7 @@ export function startMock(port) {
         turn.checkQuestion = 'Mock check: what is 1/2 of 10?';
         turn.checkRubric = 'Answer is 5. Say CORRECT to pass.';
       }
-      return respond(res, [{ text: JSON.stringify(turn) }]);
+      return respond(res, [{ type: 'text', text: JSON.stringify(turn) }]);
     });
   });
   return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server)));
